@@ -259,8 +259,16 @@ internal class PhonePlatform(
     override fun appManageRequested(pcId: String, pkg: String, action: String): app.nectarlink.core.AppManageResult =
         AppManage.run(context, pcId, pkg, action)
 
-    override fun mirrorRequested(pcId: String, options: MirrorOptions): Boolean =
-        if (options.app != null) {
+    override fun mirrorRequested(pcId: String, options: MirrorOptions): Boolean {
+        val ask = app.nectarlink.android.mirror.MirrorAsk.isOn(context, pcId)
+        if (!ask && !Elevated.running && Elevated.isSetUp()) {
+            kotlinx.coroutines.runBlocking {
+                kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                    Elevated.start()
+                }
+            }
+        }
+        return if (options.app != null) {
             appWindows.open(pcId, options)
         } else {
             // Kept within what the encoder can take: a zero or huge value from
@@ -277,7 +285,6 @@ internal class PhonePlatform(
                 noPrompt = options.soundOnly && options.noPrompt,
             )
             // Elevated shares at once, unless the user wants this PC to ask each time.
-            val ask = app.nectarlink.android.mirror.MirrorAsk.isOn(context, pcId)
             val elevated = Elevated.running && !ask
             // The sound alone, once the helper couldn't record it (#1061).
             val sound = if (request.soundOnly && elevated) {
@@ -296,6 +303,7 @@ internal class PhonePlatform(
                 }
             }
         }
+    }
 
     /**
      * The phone's screen was lit on the phone (#1424): the mirror and app
