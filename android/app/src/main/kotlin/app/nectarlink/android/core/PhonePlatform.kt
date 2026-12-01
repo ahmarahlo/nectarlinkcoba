@@ -191,8 +191,16 @@ internal class PhonePlatform(
         return false
     }
 
-    override fun mirrorRequested(pcId: String, options: MirrorOptions): Boolean =
-        if (options.app != null) {
+    override fun mirrorRequested(pcId: String, options: MirrorOptions): Boolean {
+        val ask = app.nectarlink.android.mirror.MirrorAsk.isOn(context, pcId)
+        if (!ask && !Elevated.running && Elevated.isSetUp()) {
+            kotlinx.coroutines.runBlocking {
+                kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                    Elevated.start()
+                }
+            }
+        }
+        return if (options.app != null) {
             appWindows.open(pcId, options)
         } else {
             // Kept within what the encoder can take: a zero or huge value from
@@ -208,13 +216,13 @@ internal class PhonePlatform(
                 options.soundOnly,
             )
             // Elevated shares at once, unless the user wants this PC to ask each time.
-            val ask = app.nectarlink.android.mirror.MirrorAsk.isOn(context, pcId)
             if (Elevated.running && !ask && MirrorService.startElevated(context, request)) {
                 true
             } else {
                 onMirror(pcId, request)
             }
         }
+    }
 
     override fun mirrorPowerRequested(pcId: String, stayAwake: Boolean, screenOff: Boolean) {
         MirrorService.setPower(pcId, stayAwake, screenOff)

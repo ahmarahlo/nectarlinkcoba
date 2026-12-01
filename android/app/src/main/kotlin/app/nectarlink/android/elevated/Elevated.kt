@@ -395,6 +395,27 @@ object Elevated {
         runCatching {
             context.contentResolver.registerContentObserver(Settings.Global.getUriFor(ADB_WIFI), false, observer)
         }.onFailure { Log.i(TAG, "can't watch wireless debugging", it) }
+
+        // On ColorOS/OPPO, unlocking the lock screen with a password can reset adbd/Elevated.
+        // Auto-revive Elevated shortly after unlock so Mirror never falls back to a consent prompt.
+        runCatching {
+            val unlockReceiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    if (!held && !running && hasAnyBackendSetUp()) {
+                        scope.launch {
+                            delay(1_500L)
+                            if (!held && !running) onNetworkChanged()
+                        }
+                    }
+                }
+            }
+            val filter = android.content.IntentFilter(Intent.ACTION_USER_PRESENT)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(unlockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                context.registerReceiver(unlockReceiver, filter)
+            }
+        }.onFailure { Log.i(TAG, "can't watch user unlock", it) }
     }
 
     /** Tries again later, while it can still work: set up, not running, on Wi-Fi (or through system service, root or Shizuku). */
@@ -1670,5 +1691,5 @@ object Elevated {
      * minutes: a network change or wireless debugging coming on tries at once
      * anyway, and each try looks through thousands of ports.
      */
-    private val RETRY_MS = longArrayOf(2_000L, 5_000L, 10_000L, 20_000L, 40_000L, 60_000L, 120_000L, 300_000L, 600_000L)
+    private val RETRY_MS = longArrayOf(2_000L, 4_000L, 8_000L, 12_000L, 15_000L)
 }
